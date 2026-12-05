@@ -1,7 +1,7 @@
 from __future__ import annotations
 
-import unittest
 import tempfile
+import unittest
 import xml.etree.ElementTree as ET
 from pathlib import Path
 
@@ -31,17 +31,15 @@ class OntologyTests(unittest.TestCase):
 
 
 class ApiTests(unittest.TestCase):
-    @classmethod
-    def setUpClass(cls) -> None:
-        cls.temporary_directory = tempfile.TemporaryDirectory()
-        cls.store_path = Path(cls.temporary_directory.name) / "consultations.sqlite3"
-        cls.client = TestClient(
-            create_app(DEFAULT_ONTOLOGY_PATH, case_store_path=cls.store_path)
+    def setUp(self) -> None:
+        self.temporary_directory = tempfile.TemporaryDirectory()
+        self.store_path = Path(self.temporary_directory.name) / "consultations.sqlite3"
+        self.client = TestClient(
+            create_app(DEFAULT_ONTOLOGY_PATH, case_store_path=self.store_path)
         )
 
-    @classmethod
-    def tearDownClass(cls) -> None:
-        cls.temporary_directory.cleanup()
+    def tearDown(self) -> None:
+        self.temporary_directory.cleanup()
 
     def test_health_and_questions_are_available(self) -> None:
         health = self.client.get("/api/health")
@@ -198,9 +196,18 @@ class ApiTests(unittest.TestCase):
             )
         )
         self.assertEqual(
-            root.findtext("owl:Import", namespaces=NS),
+            root.attrib["ontologyIRI"],
             ET.parse(DEFAULT_ONTOLOGY_PATH).getroot().attrib["ontologyIRI"],
         )
+        self.assertEqual(
+            sum(
+                1
+                for assertion in root.findall("owl:ClassAssertion", NS)
+                if list(assertion)[0].attrib["IRI"].endswith("#KasusPasien")
+            ),
+            12,
+        )
+        self.assertEqual(len(root.findall("owl:DLSafeRule", NS)), 4)
 
     def test_consultation_requires_storage_consent(self) -> None:
         response = self.client.post(

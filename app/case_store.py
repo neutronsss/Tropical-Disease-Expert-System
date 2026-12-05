@@ -29,6 +29,8 @@ class ConsultationCaseStore:
         name: str,
         symptoms: Sequence[str],
         suspected_diseases: Sequence[str],
+        environment: str | None,
+        season: str | None,
     ) -> None:
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
         connection: sqlite3.Connection | None = None
@@ -42,26 +44,35 @@ class ConsultationCaseStore:
                     case_id TEXT PRIMARY KEY,
                     name TEXT NOT NULL,
                     symptoms_json TEXT NOT NULL,
-                    suspected_diseases_json TEXT NOT NULL
+                    suspected_diseases_json TEXT NOT NULL,
+                    environment TEXT,
+                    season TEXT
                 )
                 """
             )
             connection.execute(
                 """
                 INSERT INTO consultation_cases
-                    (case_id, name, symptoms_json, suspected_diseases_json)
-                VALUES (?, ?, ?, ?)
+                    (
+                        case_id, name, symptoms_json, suspected_diseases_json,
+                        environment, season
+                    )
+                VALUES (?, ?, ?, ?, ?, ?)
                 """,
                 (
                     case_id,
                     name,
                     json.dumps(list(symptoms), ensure_ascii=False),
                     json.dumps(list(suspected_diseases), ensure_ascii=False),
+                    environment,
+                    season,
                 ),
             )
             cases = connection.execute(
                 """
-                SELECT case_id, name, symptoms_json, suspected_diseases_json
+                SELECT
+                    case_id, name, symptoms_json, suspected_diseases_json,
+                    environment, season
                 FROM consultation_cases ORDER BY case_id
                 """
             ).fetchall()
@@ -81,33 +92,16 @@ class ConsultationCaseStore:
             if connection is not None:
                 connection.close()
 
-    def _write_ontology(self, cases: list[tuple[str, str, str, str]]) -> Path:
-        source_root = ET.parse(self.ontology_path).getroot()
-        ontology_iri = source_root.attrib.get("ontologyIRI")
+    def _write_ontology(
+        self,
+        cases: list[tuple[str, str, str, str, str | None, str | None]],
+    ) -> Path:
+        root = ET.parse(self.ontology_path).getroot()
+        ontology_iri = root.attrib.get("ontologyIRI")
         if not ontology_iri:
             raise CaseStoreError("Ontologi sumber tidak memiliki ontologyIRI.")
 
         ET.register_namespace("", OWL_NS)
-        root = ET.Element(
-            f"{{{OWL_NS}}}Ontology",
-            {
-                f"{{http://www.w3.org/XML/1998/namespace}}base": ontology_iri,
-                "ontologyIRI": ontology_iri + "/consultation-cases",
-            },
-        )
-        ET.SubElement(root, f"{{{OWL_NS}}}Prefix", {"name": "", "IRI": ontology_iri + "#"})
-        ET.SubElement(
-            root,
-            f"{{{OWL_NS}}}Prefix",
-            {"name": "owl", "IRI": OWL_NS},
-        )
-        ET.SubElement(
-            root,
-            f"{{{OWL_NS}}}Prefix",
-            {"name": "xsd", "IRI": XSD_NS},
-        )
-        ET.SubElement(root, f"{{{OWL_NS}}}Import").text = ontology_iri
-
         self._declaration(root, "DataProperty", "namaPasien", ontology_iri)
         self._declaration(root, "ObjectProperty", "dugaanPenyakit", ontology_iri)
         name_domain = ET.SubElement(root, f"{{{OWL_NS}}}DataPropertyDomain")
@@ -154,7 +148,7 @@ class ConsultationCaseStore:
             f"{{{OWL_NS}}}Class",
             {"IRI": ontology_iri + "#Penyakit"},
         )
-        for case_id, name, symptoms_json, diseases_json in cases:
+        for case_id, name, symptoms_json, diseases_json, environment, season in cases:
             individual = ontology_iri + "#" + case_id
             self._declaration(root, "NamedIndividual", case_id, ontology_iri)
             self._assertion(
@@ -180,6 +174,22 @@ class ConsultationCaseStore:
                     "dugaanPenyakit",
                     individual,
                     ontology_iri + "#" + disease,
+                    ontology_iri,
+                )
+            if environment:
+                self._object_assertion(
+                    root,
+                    "punyaKontakLingkungan",
+                    individual,
+                    ontology_iri + "#" + environment,
+                    ontology_iri,
+                )
+            if season:
+                self._object_assertion(
+                    root,
+                    "sedangMusim",
+                    individual,
+                    ontology_iri + "#" + season,
                     ontology_iri,
                 )
 

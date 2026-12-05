@@ -8,7 +8,8 @@ from pathlib import Path
 OWL_NS = "http://www.w3.org/2002/07/owl#"
 NS = {"owl": OWL_NS}
 DEFAULT_ONTOLOGY_PATH = (
-    Path(__file__).resolve().parent.parent / "Project_Advanced_SROIQ_1_8_2.owx"
+    Path(__file__).resolve().parent.parent
+    / "Project_Advanced_SROIQ_2_2.xml"
 )
 
 

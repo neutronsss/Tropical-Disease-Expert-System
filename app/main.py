@@ -126,8 +126,10 @@ def create_app(
             case_store.save_case(
                 case_id,
                 name,
-                request.symptoms,
+                list(dict.fromkeys(request.symptoms + request.danger_signs)),
                 [str(match["id"]) for match in result["results"]],
+                request.environment,
+                request.season,
             )
         except CaseStoreError as exc:
             logger.exception("Kasus konsultasi tidak dapat disimpan.")

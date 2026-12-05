@@ -5,7 +5,7 @@ Aplikasi tanya jawab berbahasa Indonesia yang menampilkan informasi awal berdasa
 ## Teknologi dan struktur
 
 - FastAPI menyediakan REST API dan menyajikan antarmuka statis.
-- Ontologi `.owx` dibaca langsung sebagai XML menggunakan pustaka standar Python; tidak dikonversi atau diubah.
+- Ontologi OWL/XML dibaca langsung sebagai XML menggunakan pustaka standar Python; berkas sumber tidak diubah. Catatan kasus ditambahkan ke salinan terpisah.
 - Antarmuka menggunakan HTML, CSS, dan JavaScript tanpa framework tambahan.
 
 ```text
@@ -75,7 +75,7 @@ Contoh request:
 
 `name` wajib diisi (maksimal 100 karakter) dan `consent` harus `true` agar catatan kasus dapat disimpan. Semua pilihan selain `name`, `consent`, dan `symptoms` opsional. `symptoms` dan `danger_signs` berupa daftar ID dari `/api/questions`. Respons berisi `case_id`, pesan tanda bahaya, metode pengurutan, dan daftar dugaan penyakit dengan gejala pendukung serta informasi penanganan, rujukan, tindakan yang dihindari, atau sumber hanya jika relasi tersebut terdapat di ontologi. ID yang tidak dikenal ditolak dengan HTTP 422.
 
-Setelah konsultasi dikirim, aplikasi menyimpan nama, gejala, dan dugaan penyakit sebagai individu `KasusPasien` dalam ontologi tambahan `data/consultations.owx`. Berkas tersebut mengimpor ontologi utama dan tidak mengubah berkas sumber. Catatan juga disimpan pada `data/consultations.sqlite3` untuk menjaga pembaruan tetap aman; lokasi database dapat diatur melalui `CONSULTATION_STORE_PATH`. Kedua berkas memuat data pribadi dan harus dijaga aksesnya, tidak dibagikan atau dimasukkan ke version control.
+Setelah konsultasi dikirim, aplikasi menyimpan nama, gejala, lingkungan, musim, dan dugaan penyakit sebagai individu `KasusPasien` dalam salinan ontologi lengkap `data/consultations.owx`. Berkas sumber tetap tidak diubah; salinan tersebut mempertahankan individu uji dan aturan SWRL yang ada. Catatan juga disimpan pada `data/consultations.sqlite3` untuk menjaga pembaruan tetap aman; lokasi database dapat diatur melalui `CONSULTATION_STORE_PATH`. Kedua berkas memuat data pribadi dan harus dijaga aksesnya, tidak dibagikan atau dimasukkan ke version control.
 
 Pencocokan mengurutkan penyakit berdasarkan jumlah gejala terpilih yang tercatat dalam ontologi. Bila jumlahnya sama, pilihan lingkungan yang cocok lalu musim yang cocok menjadi pemecah seri. Ini bukan probabilitas, skor risiko, atau ukuran akurasi medis. Pengguna dapat mengisi hari mulai untuk setiap gejala; jika tersedia, nilainya ditampilkan berdampingan dengan `mulaiDirasakanHariKe` dari ontologi dan tidak memengaruhi urutan. Data ini adalah hari mulai per manifestasi gejala, bukan durasi total penyakit.
 
@@ -93,7 +93,7 @@ Pengujian mencakup pemuatan dan ekstraksi ontologi, waktu mulai gejala, endpoint
 
 ## Batasan dan catatan sumber
 
-- Berkas yang tersedia adalah `Project_Advanced_SROIQ_1_8_2.owx` dalam format OWL/XML; aplikasi memakai parser XML standar Python tanpa mengubahnya.
+- Aplikasi memakai `Project_Advanced_SROIQ_2_2.xml` dalam format OWL/XML; berkas ini memiliki 11 individu pasien uji dan 4 aturan SWRL.
 - Ontologi memuat 21 penyakit, 61 manifestasi gejala, data `mulaiDirasakanHariKe`, 5 pilihan lingkungan, 2 musim, serta 11 relasi tanda bahaya.
 - Label antarmuka diturunkan dari ID individu ontologi dengan memisahkan huruf kapital; istilah penyakit tetap mengikuti ID sumber.
 - Referensi ditampilkan hanya dari anotasi `sumberRujukan` yang ada pada ontologi. PDF di `REFERENSI` tidak diekstrak atau ditafsirkan aplikasi.
