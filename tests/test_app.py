@@ -1,11 +1,17 @@
 from __future__ import annotations
 
 import unittest
+import tempfile
+import xml.etree.ElementTree as ET
+from pathlib import Path
 
 from fastapi.testclient import TestClient
 
 from app.main import create_app
 from app.ontology import DEFAULT_ONTOLOGY_PATH, OntologyData
+
+OWL_NS = "http://www.w3.org/2002/07/owl#"
+NS = {"owl": OWL_NS}
 
 
 class OntologyTests(unittest.TestCase):
@@ -27,7 +33,15 @@ class OntologyTests(unittest.TestCase):
 class ApiTests(unittest.TestCase):
     @classmethod
     def setUpClass(cls) -> None:
-        cls.client = TestClient(create_app(DEFAULT_ONTOLOGY_PATH))
+        cls.temporary_directory = tempfile.TemporaryDirectory()
+        cls.store_path = Path(cls.temporary_directory.name) / "consultations.sqlite3"
+        cls.client = TestClient(
+            create_app(DEFAULT_ONTOLOGY_PATH, case_store_path=cls.store_path)
+        )
+
+    @classmethod
+    def tearDownClass(cls) -> None:
+        cls.temporary_directory.cleanup()
 
     def test_health_and_questions_are_available(self) -> None:
         health = self.client.get("/api/health")
@@ -47,6 +61,8 @@ class ApiTests(unittest.TestCase):
         response = self.client.post(
             "/api/consultations",
             json={
+                "name": "Nama Uji",
+                "consent": True,
                 "symptoms": ["DemamTinggi", "NyeriSendi"],
                 "symptom_onset_days": {"DemamTinggi": 2},
             },
@@ -73,7 +89,11 @@ class ApiTests(unittest.TestCase):
     def test_danger_sign_triggers_urgent_message_without_symptoms(self) -> None:
         response = self.client.post(
             "/api/consultations",
-            json={"danger_signs": ["KejangDanKelumpuhanOtot"]},
+            json={
+                "name": "Nama Uji",
+                "consent": True,
+                "danger_signs": ["KejangDanKelumpuhanOtot"],
+            },
         )
 
         self.assertEqual(response.status_code, 200)
@@ -82,7 +102,10 @@ class ApiTests(unittest.TestCase):
         self.assertEqual(response.json()["results"], [])
 
     def test_no_symptom_match_is_reported_without_inventing_results(self) -> None:
-        response = self.client.post("/api/consultations", json={"symptoms": []})
+        response = self.client.post(
+            "/api/consultations",
+            json={"name": "Nama Uji", "consent": True, "symptoms": []},
+        )
 
         self.assertEqual(response.status_code, 200)
         self.assertEqual(response.json()["results"], [])
@@ -93,6 +116,8 @@ class ApiTests(unittest.TestCase):
             "/api/consultations",
             json={
                 "symptoms": [],
+                "name": "Nama Uji",
+                "consent": True,
                 "symptom_onset_days": {"DemamTinggi": 2},
             },
         )
@@ -104,6 +129,8 @@ class ApiTests(unittest.TestCase):
             "/api/consultations",
             json={
                 "symptoms": ["DemamTinggi"],
+                "name": "Nama Uji",
+                "consent": True,
                 "symptom_onset_days": {"DemamTinggi": 0},
             },
         )
@@ -113,7 +140,76 @@ class ApiTests(unittest.TestCase):
     def test_unknown_ids_are_rejected(self) -> None:
         response = self.client.post(
             "/api/consultations",
-            json={"symptoms": ["GejalaRekaan"]},
+            json={
+                "name": "Nama Uji",
+                "consent": True,
+                "symptoms": ["GejalaRekaan"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 422)
+
+    def test_completed_consultation_is_recorded_in_separate_ontology(self) -> None:
+        response = self.client.post(
+            "/api/consultations",
+            json={
+                "name": "Siti Pengguna",
+                "consent": True,
+                "symptoms": ["DemamTinggi", "NyeriSendi"],
+            },
+        )
+
+        self.assertEqual(response.status_code, 200)
+        case_id = response.json()["case_id"]
+        ontology_path = self.store_path.with_suffix(".owx")
+        root = ET.parse(ontology_path).getroot()
+        assertions = root.findall("owl:ClassAssertion", NS)
+        self.assertTrue(
+            any(
+                list(assertion)[0].attrib["IRI"].endswith("#KasusPasien")
+                and list(assertion)[1].attrib["IRI"].endswith("#" + case_id)
+                for assertion in assertions
+            )
+        )
+        data_assertions = root.findall("owl:DataPropertyAssertion", NS)
+        self.assertTrue(
+            any(
+                list(assertion)[0].attrib["IRI"].endswith("#namaPasien")
+                and list(assertion)[1].attrib["IRI"].endswith("#" + case_id)
+                and list(assertion)[2].text == "Siti Pengguna"
+                for assertion in data_assertions
+            )
+        )
+        object_assertions = root.findall("owl:ObjectPropertyAssertion", NS)
+        self.assertTrue(
+            any(
+                list(assertion)[0].attrib["IRI"].endswith("#mengalamiGejala")
+                and list(assertion)[1].attrib["IRI"].endswith("#" + case_id)
+                and list(assertion)[2].attrib["IRI"].endswith("#DemamTinggi")
+                for assertion in object_assertions
+            )
+        )
+        self.assertTrue(
+            any(
+                list(assertion)[0].attrib["IRI"].endswith("#dugaanPenyakit")
+                and list(assertion)[1].attrib["IRI"].endswith("#" + case_id)
+                and list(assertion)[2].attrib["IRI"].endswith("#Dengue")
+                for assertion in object_assertions
+            )
+        )
+        self.assertEqual(
+            root.findtext("owl:Import", namespaces=NS),
+            ET.parse(DEFAULT_ONTOLOGY_PATH).getroot().attrib["ontologyIRI"],
+        )
+
+    def test_consultation_requires_storage_consent(self) -> None:
+        response = self.client.post(
+            "/api/consultations",
+            json={
+                "name": "Nama Uji",
+                "consent": False,
+                "symptoms": ["DemamTinggi"],
+            },
         )
 
         self.assertEqual(response.status_code, 422)
@@ -135,6 +231,10 @@ class ApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("Tanya Tropis", response.text)
+        script = self.client.get("/static/app.js")
+        self.assertEqual(script.status_code, 200)
+        self.assertIn("patient-name", script.text)
+        self.assertIn("consent", script.text)
 
 
 if __name__ == "__main__":

@@ -2,6 +2,8 @@ const app = document.querySelector("#app");
 const state = {
   questions: null,
   step: 0,
+  name: "",
+  consent: false,
   symptoms: new Set(),
   dangerSigns: new Set(),
   symptomOnsetDays: new Map(),
@@ -10,6 +12,10 @@ const state = {
 };
 
 const steps = [
+  {
+    title: "Identitas pengguna",
+    description: "Nama, gejala, dan hasil kecocokan akan disimpan sebagai catatan kasus.",
+  },
   {
     title: "Apakah ada tanda bahaya?",
     description: "Pilih semua yang sedang dialami. Jika ada, aplikasi akan langsung menampilkan peringatan.",
@@ -68,11 +74,45 @@ function render() {
   track.append(fill);
   app.append(header, track, makeElement("h2", "", title), makeElement("p", "step-description", description));
 
-  if (state.step === 0) renderDangerStep();
-  if (state.step === 1) renderSymptomsStep();
-  if (state.step === 2) renderExposureStep();
-  if (state.step === 3) renderReviewStep();
+  if (state.step === 0) renderIdentityStep();
+  if (state.step === 1) renderDangerStep();
+  if (state.step === 2) renderSymptomsStep();
+  if (state.step === 3) renderExposureStep();
+  if (state.step === 4) renderReviewStep();
   renderNavigation();
+}
+
+function renderIdentityStep() {
+  const field = makeElement("div", "identity-field");
+  const label = makeElement("label", "", "Nama");
+  const input = document.createElement("input");
+  input.type = "text";
+  input.id = "patient-name";
+  input.maxLength = 100;
+  input.autocomplete = "name";
+  input.value = state.name;
+  input.addEventListener("input", () => {
+    state.name = input.value;
+  });
+  label.htmlFor = input.id;
+  field.append(label, input);
+
+  const consentLabel = makeElement("label", "consent-field");
+  const consent = document.createElement("input");
+  consent.type = "checkbox";
+  consent.checked = state.consent;
+  consent.addEventListener("change", () => {
+    state.consent = consent.checked;
+  });
+  consentLabel.append(
+    consent,
+    makeElement(
+      "span",
+      "",
+      "Saya setuju nama, gejala, dan hasil kecocokan disimpan pada berkas lokal server aplikasi.",
+    ),
+  );
+  app.append(field, consentLabel);
 }
 
 function renderDangerStep() {
@@ -216,15 +256,16 @@ function renderReviewStep() {
         : symptom.label;
     });
   rows.append(
-    reviewRow("Tanda bahaya", selectedLabels(state.questions.danger_signs, state.dangerSigns), 0),
-    reviewRow("Gejala dan hari mulai (jika diisi)", symptomAnswers, 1),
+    reviewRow("Nama pengguna", [state.name.trim()], 0),
+    reviewRow("Tanda bahaya", selectedLabels(state.questions.danger_signs, state.dangerSigns), 1),
+    reviewRow("Gejala dan hari mulai (jika diisi)", symptomAnswers, 2),
     reviewRow(
       "Faktor lingkungan dan musim",
       [
         ...selectedLabels(state.questions.environments.filter((item) => item.id === state.environment), new Set([state.environment])),
         ...selectedLabels(state.questions.seasons.filter((item) => item.id === state.season), new Set([state.season])),
       ],
-      2,
+      3,
     ),
   );
   app.append(rows);
@@ -243,6 +284,7 @@ function renderResults(data) {
   app.append(makeElement("p", "eyebrow", "RINGKASAN INFORMASI"));
   app.append(makeElement("h2", "", "Hasil dari basis pengetahuan"));
   app.append(makeElement("p", "step-description", data.message));
+  app.append(makeElement("p", "result-meta", "Kasus tersimpan dengan ID " + data.case_id));
 
   if (data.emergency) {
     const alert = makeElement("div", "result-alert");
@@ -286,6 +328,8 @@ function renderResults(data) {
   button.type = "button";
   button.addEventListener("click", () => {
     state.step = 0;
+    state.name = "";
+    state.consent = false;
     state.symptoms.clear();
     state.dangerSigns.clear();
     state.symptomOnsetDays.clear();
@@ -306,10 +350,20 @@ function renderNavigation() {
     state.step = Math.max(0, state.step - 1);
     render();
   });
-  const next = makeElement("button", "button-primary", state.step === 3 ? "Lihat informasi" : "Lanjut");
+  const next = makeElement("button", "button-primary", state.step === 4 ? "Lihat informasi" : "Lanjut");
   next.type = "button";
   next.addEventListener("click", async () => {
-    if (state.step === 1) {
+    if (state.step === 0) {
+      if (!state.name.trim()) {
+        showError("Nama harus diisi.");
+        return;
+      }
+      if (!state.consent) {
+        showError("Persetujuan penyimpanan diperlukan untuk melanjutkan.");
+        return;
+      }
+    }
+    if (state.step === 2) {
       const invalidOnset = [...state.symptomOnsetDays.values()].some(
         (value) => !/^\d+$/.test(value) || Number(value) < 1,
       );
@@ -318,7 +372,7 @@ function renderNavigation() {
         return;
       }
     }
-    if (state.step < 3) {
+    if (state.step < 4) {
       state.step += 1;
       render();
       return;
@@ -330,6 +384,8 @@ function renderNavigation() {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
+          name: state.name.trim(),
+          consent: state.consent,
           symptoms: [...state.symptoms],
           danger_signs: [...state.dangerSigns],
           symptom_onset_days: Object.fromEntries(

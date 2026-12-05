@@ -1,6 +1,6 @@
 # Tanya Jawab Penyakit Tropis
 
-Aplikasi tanya jawab berbahasa Indonesia yang menampilkan informasi awal berdasarkan relasi dalam ontologi OWL/XML. Aplikasi bukan alat diagnosis, tidak menggunakan model generatif, dan tidak menyimpan jawaban konsultasi.
+Aplikasi tanya jawab berbahasa Indonesia yang menampilkan informasi awal berdasarkan relasi dalam ontologi OWL/XML. Aplikasi bukan alat diagnosis dan tidak menggunakan model generatif.
 
 ## Teknologi dan struktur
 
@@ -12,6 +12,7 @@ Aplikasi tanya jawab berbahasa Indonesia yang menampilkan informasi awal berdasa
 app/
   main.py          # REST API dan penyajian frontend
   ontology.py      # Pemuatan dan ekstraksi OWL/XML
+  case_store.py    # Penyimpanan kasus dan ekspor individu konsultasi ke OWL/XML
   schemas.py       # Validasi request dan response dengan Pydantic
   services.py      # Pertanyaan dan pencocokan berbasis relasi ontologi
   static/          # HTML, CSS, JavaScript
@@ -64,13 +65,17 @@ Contoh request:
 ```json
 {
   "symptoms": ["DemamTinggi", "NyeriSendi"],
+  "name": "Nama Pengguna",
+  "consent": true,
   "danger_signs": [],
   "environment": "GenanganAir",
   "season": "Hujan"
 }
 ```
 
-Semua pilihan selain `symptoms` opsional. `symptoms` dan `danger_signs` berupa daftar ID dari `/api/questions`. Respons berisi pesan tanda bahaya, metode pengurutan, dan daftar penyakit dengan gejala pendukung serta informasi penanganan, rujukan, tindakan yang dihindari, atau sumber hanya jika relasi tersebut terdapat di ontologi. ID yang tidak dikenal ditolak dengan HTTP 422.
+`name` wajib diisi (maksimal 100 karakter) dan `consent` harus `true` agar catatan kasus dapat disimpan. Semua pilihan selain `name`, `consent`, dan `symptoms` opsional. `symptoms` dan `danger_signs` berupa daftar ID dari `/api/questions`. Respons berisi `case_id`, pesan tanda bahaya, metode pengurutan, dan daftar dugaan penyakit dengan gejala pendukung serta informasi penanganan, rujukan, tindakan yang dihindari, atau sumber hanya jika relasi tersebut terdapat di ontologi. ID yang tidak dikenal ditolak dengan HTTP 422.
+
+Setelah konsultasi dikirim, aplikasi menyimpan nama, gejala, dan dugaan penyakit sebagai individu `KasusPasien` dalam ontologi tambahan `data/consultations.owx`. Berkas tersebut mengimpor ontologi utama dan tidak mengubah berkas sumber. Catatan juga disimpan pada `data/consultations.sqlite3` untuk menjaga pembaruan tetap aman; lokasi database dapat diatur melalui `CONSULTATION_STORE_PATH`. Kedua berkas memuat data pribadi dan harus dijaga aksesnya, tidak dibagikan atau dimasukkan ke version control.
 
 Pencocokan mengurutkan penyakit berdasarkan jumlah gejala terpilih yang tercatat dalam ontologi. Bila jumlahnya sama, pilihan lingkungan yang cocok lalu musim yang cocok menjadi pemecah seri. Ini bukan probabilitas, skor risiko, atau ukuran akurasi medis. Pengguna dapat mengisi hari mulai untuk setiap gejala; jika tersedia, nilainya ditampilkan berdampingan dengan `mulaiDirasakanHariKe` dari ontologi dan tidak memengaruhi urutan. Data ini adalah hari mulai per manifestasi gejala, bukan durasi total penyakit.
 
@@ -84,7 +89,7 @@ Mengembalikan rincian satu penyakit yang ditemukan dalam ontologi. ID yang tidak
 python -m unittest discover -s tests -v
 ```
 
-Pengujian mencakup pemuatan dan ekstraksi ontologi, waktu mulai gejala, endpoint pertanyaan dan kesehatan, pengurutan hasil, tanda bahaya, input tanpa gejala, ID tidak dikenal, penyakit tidak ditemukan, dan penyajian halaman web.
+Pengujian mencakup pemuatan dan ekstraksi ontologi, waktu mulai gejala, endpoint pertanyaan dan kesehatan, pengurutan hasil, penyimpanan kasus konsultasi, tanda bahaya, input tanpa gejala, ID tidak dikenal, penyakit tidak ditemukan, dan penyajian halaman web.
 
 ## Batasan dan catatan sumber
 
@@ -94,3 +99,4 @@ Pengujian mencakup pemuatan dan ekstraksi ontologi, waktu mulai gejala, endpoint
 - Referensi ditampilkan hanya dari anotasi `sumberRujukan` yang ada pada ontologi. PDF di `REFERENSI` tidak diekstrak atau ditafsirkan aplikasi.
 - `inject_ontology.py` menggunakan `Project.owx` dan menulis `Project_Reified.owx`; `inject_annotations.py` membaca `Project_Reified.owx`. Nama-nama itu tidak cocok dengan berkas ontologi yang tersedia. Aplikasi ini tidak menjalankan skrip injeksi.
 - Hasil hanya menunjukkan kecocokan relasi dalam basis pengetahuan. Jika ada tanda bahaya, cari pertolongan medis segera; jangan menunggu atau mengandalkan hasil aplikasi.
+- Dugaan penyakit yang disimpan mengikuti pencocokan yang sudah ada di aplikasi; sistem saat ini belum menjalankan mesin inferensi SWRL.

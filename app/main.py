@@ -2,6 +2,7 @@ from __future__ import annotations
 
 import logging
 import os
+import uuid
 from pathlib import Path
 from typing import Any
 
@@ -9,6 +10,7 @@ from fastapi import FastAPI, HTTPException
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 
+from app.case_store import CaseStoreError, ConsultationCaseStore
 from app.ontology import DEFAULT_ONTOLOGY_PATH, OntologyData, OntologyLoadError
 from app.schemas import (
     ConsultationRequest,
@@ -24,7 +26,10 @@ logger = logging.getLogger(__name__)
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 
 
-def create_app(ontology_path: Path | str | None = None) -> FastAPI:
+def create_app(
+    ontology_path: Path | str | None = None,
+    case_store_path: Path | str | None = None,
+) -> FastAPI:
     app = FastAPI(
         title="Tanya Jawab Penyakit Tropis",
         description="Informasi awal berdasarkan relasi di dalam ontologi OWL/XML.",
@@ -33,6 +38,11 @@ def create_app(ontology_path: Path | str | None = None) -> FastAPI:
     selected_path = ontology_path or os.environ.get(
         "ONTOLOGY_PATH", str(DEFAULT_ONTOLOGY_PATH)
     )
+    selected_case_store_path = case_store_path or os.environ.get(
+        "CONSULTATION_STORE_PATH",
+        str(Path(__file__).resolve().parent.parent / "data" / "consultations.sqlite3"),
+    )
+    case_store = ConsultationCaseStore(selected_case_store_path, selected_path)
     ontology: OntologyData | None = None
     load_error: str | None = None
 
@@ -74,6 +84,14 @@ def create_app(ontology_path: Path | str | None = None) -> FastAPI:
     @app.post("/api/consultations", response_model=ConsultationResponse)
     def consultations(request: ConsultationRequest) -> dict[str, object]:
         data = require_ontology()
+        name = request.name.strip()
+        if not name:
+            raise HTTPException(status_code=422, detail="Nama tidak boleh kosong.")
+        if not request.consent:
+            raise HTTPException(
+                status_code=422,
+                detail="Persetujuan penyimpanan diperlukan untuk mengirim konsultasi.",
+            )
         unknown_symptoms = set(request.symptoms) - data.symptoms
         unknown_danger_signs = set(request.danger_signs) - data.danger_signs
         unknown_onset_symptoms = set(request.symptom_onset_days) - set(request.symptoms)
@@ -93,7 +111,7 @@ def create_app(ontology_path: Path | str | None = None) -> FastAPI:
         if request.season is not None and request.season not in data.seasons:
             raise HTTPException(status_code=422, detail="ID musim tidak dikenal.")
 
-        return consult(
+        result = consult(
             data,
             {
                 "symptoms": request.symptoms,
@@ -103,6 +121,22 @@ def create_app(ontology_path: Path | str | None = None) -> FastAPI:
                 "season": request.season,
             },
         )
+        case_id = "KasusPengguna_" + uuid.uuid4().hex
+        try:
+            case_store.save_case(
+                case_id,
+                name,
+                request.symptoms,
+                [str(match["id"]) for match in result["results"]],
+            )
+        except CaseStoreError as exc:
+            logger.exception("Kasus konsultasi tidak dapat disimpan.")
+            raise HTTPException(
+                status_code=500,
+                detail="Konsultasi tidak dapat disimpan; hasil tidak ditampilkan.",
+            ) from exc
+        result["case_id"] = case_id
+        return result
 
     @app.get("/api/diseases/{disease_id}", response_model=DiseaseDetails)
     def disease(disease_id: str) -> dict[str, object]:

@@ -20,6 +20,8 @@ class QuestionsResponse(BaseModel):
 
 
 class ConsultationRequest(BaseModel):
+    name: Annotated[str, Field(min_length=1, max_length=100)]
+    consent: bool
     symptoms: list[Annotated[str, Field(max_length=100)]] = Field(
         default_factory=list, max_length=50
     )
@@ -59,6 +61,7 @@ class DiseaseMatch(DiseaseDetails):
 
 
 class ConsultationResponse(BaseModel):
+    case_id: str
     emergency: bool
     selected_danger_signs: list[OntologyItem]
     message: str
