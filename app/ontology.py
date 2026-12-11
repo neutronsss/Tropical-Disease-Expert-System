@@ -43,6 +43,8 @@ class OntologyData:
         self.object_relations: dict[str, list[tuple[str, str]]] = defaultdict(list)
         self.onset_days: dict[str, int] = {}
         self.references: dict[str, list[str]] = defaultdict(list)
+        self.labels: dict[str, str] = {}
+        self.comments: dict[str, str] = {}
 
         for assertion in root.findall("owl:ClassAssertion", NS):
             class_element, individual_element = list(assertion)
@@ -67,10 +69,20 @@ class OntologyData:
 
         for assertion in root.findall("owl:AnnotationAssertion", NS):
             property_element, subject_element, value_element = list(assertion)
-            if _local_id(property_element) == "sumberRujukan":
+            property_name = _local_id(property_element)
+            subject_id = _local_id(subject_element)
+            if property_name == "sumberRujukan":
                 source = (value_element.text or "").strip()
                 if source:
-                    self.references[_local_id(subject_element)].append(source)
+                    self.references[subject_id].append(source)
+            elif property_name == "label":
+                label = (value_element.text or "").strip()
+                if label:
+                    self.labels[subject_id] = label
+            elif property_name == "comment":
+                comment = (value_element.text or "").strip()
+                if comment:
+                    self.comments[subject_id] = comment
 
         self.diseases = set()
         for class_name, members in self.class_members.items():

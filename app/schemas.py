@@ -74,3 +74,39 @@ class HealthResponse(BaseModel):
     ontology_loaded: bool
     disease_count: int
     message: str
+
+
+class KnowledgeSymptom(BaseModel):
+    id: str
+    label: str
+    description: str
+    is_danger_sign: bool
+
+
+class KnowledgeDisease(BaseModel):
+    id: str
+    label: str
+    ontology_label: str
+    aliases: list[str]
+    category: str
+    cause: str
+    summary: str
+    validation_status: str
+    validation_note: str
+    source: str
+    references: list[str]
+    symptoms: list[KnowledgeSymptom]
+    danger_signs: list[OntologyItem]
+
+
+class KnowledgeTreeResponse(BaseModel):
+    disclaimer: str
+    diseases: list[KnowledgeDisease]
+
+
+class KnowledgeSymptomDetail(BaseModel):
+    id: str
+    label: str
+    description: str
+    is_danger_sign: bool
+    related_diseases: list[OntologyItem]

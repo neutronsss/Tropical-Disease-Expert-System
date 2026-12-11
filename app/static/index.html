@@ -3,37 +3,167 @@
   <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <meta name="theme-color" content="#f6f7f3">
-    <title>Tanya Jawab Penyakit Tropis</title>
+    <meta name="theme-color" content="#f7f3ea">
+    <meta
+      name="description"
+      content="Informasi awal penyakit tropis berdasarkan keterkaitan gejala dalam basis pengetahuan."
+    >
+    <title>Tanya Tropis — Informasi awal penyakit tropis</title>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+    <link
+      href="https://fonts.googleapis.com/css2?family=Manrope:wght@400;500;600;700;800&display=swap"
+      rel="stylesheet"
+    >
     <link rel="stylesheet" href="/static/styles.css">
   </head>
   <body>
-    <header class="topbar">
-      <a class="brand" href="/" aria-label="Beranda Tanya Tropis">
-        <span class="brand-mark" aria-hidden="true">T</span>
-        <span>Tanya Tropis</span>
-      </a>
-      <span class="topbar-note">Informasi berbasis ontologi</span>
-    </header>
+    <div class="site-shell">
+      <header class="site-header">
+        <a class="brand" href="/" aria-label="Tanya Tropis, beranda">
+          <span class="brand-mark" aria-hidden="true">T</span>
+          <span class="brand-copy">
+            <strong>Tanya Tropis</strong>
+            <small>Panduan berbasis pengetahuan</small>
+          </span>
+        </a>
+        <div class="header-meta">
+          <span class="header-note">Sistem informasi awal</span>
+          <span id="ontology-status" class="ontology-status" aria-live="polite">
+            <span class="status-dot" aria-hidden="true"></span>
+            Memuat basis pengetahuan
+          </span>
+        </div>
+      </header>
 
-    <main>
-      <section class="intro">
-        <p class="eyebrow">SISTEM INFORMASI AWAL</p>
-        <h1>Kenali gejala,<br><span>bukan diagnosis.</span></h1>
-        <p class="intro-copy">Jawab beberapa pertanyaan untuk melihat informasi penyakit tropis yang terkait di dalam basis pengetahuan.</p>
-      </section>
+      <nav class="view-tabs" aria-label="Bagian aplikasi">
+        <button type="button" class="view-tab is-active" data-view="consultation" aria-selected="true">
+          Konsultasi
+        </button>
+        <button type="button" class="view-tab" data-view="knowledge" aria-selected="false">
+          Jelajahi pengetahuan
+        </button>
+      </nav>
 
-      <div class="disclaimer" role="note">
-        <span class="notice-icon" aria-hidden="true">i</span>
-        <p>Informasi ini bukan diagnosis dan tidak menggantikan pemeriksaan tenaga kesehatan.</p>
-      </div>
+      <main>
+        <section id="consultation-view">
+          <section class="hero" aria-labelledby="page-title">
+            <div class="hero-copy">
+              <p class="overline"><span aria-hidden="true"></span> CATATAN KESEHATAN TROPIS · KBR</p>
+              <h1 id="page-title">Kenali polanya,<br><em>bukan menebak diagnosis.</em></h1>
+              <p>
+                Ceritakan gejala dan kondisi lingkungan. Sistem akan menelusuri keterkaitannya di
+                dalam basis pengetahuan penyakit tropis.
+              </p>
+            </div>
+            <div class="hero-seal" aria-hidden="true">
+              <svg viewBox="0 0 120 120">
+                <circle cx="60" cy="60" r="53"></circle>
+                <circle cx="60" cy="60" r="43"></circle>
+              </svg>
+              <strong>KB</strong>
+              <small>RULE BASED</small>
+            </div>
+          </section>
 
-      <section id="app" class="question-card" aria-live="polite">
-        <div class="loading">Memuat pertanyaan dari ontologi...</div>
-      </section>
-    </main>
+          <aside class="safety-note" role="note">
+            <span class="safety-icon" aria-hidden="true">i</span>
+            <div>
+              <strong>Informasi awal, bukan diagnosis</strong>
+              <p>Hasil tidak menggantikan pemeriksaan dan penilaian tenaga kesehatan.</p>
+            </div>
+            <span class="safety-code">KBR / 01</span>
+          </aside>
 
-    <footer>Nama dan ringkasan konsultasi disimpan pada berkas lokal server setelah Anda menyetujui penyimpanan.</footer>
+          <section id="app" aria-live="polite" aria-busy="true">
+            <div class="loading-card">
+              <span class="loading-mark" aria-hidden="true"></span>
+              <p>Memuat pertanyaan dari basis pengetahuan...</p>
+            </div>
+          </section>
+        </section>
+
+        <section id="knowledge-view" hidden aria-labelledby="knowledge-title">
+          <header class="knowledge-header">
+            <p class="overline"><span aria-hidden="true"></span> PETA PENGETAHUAN · 21 PENYAKIT</p>
+            <h1 id="knowledge-title">Telusuri gejala dan istilah penyakit</h1>
+            <p>
+              Mulai dari gejala untuk melihat penyakit yang memiliki keterkaitan, lalu pilih
+              gejala atau penyakit untuk membaca penjelasan lengkapnya.
+            </p>
+          </header>
+
+          <aside class="knowledge-disclaimer" role="note">
+            Peta ini memperlihatkan keterkaitan dalam basis pengetahuan, bukan diagnosis atau
+            probabilitas penyakit.
+          </aside>
+
+          <div class="knowledge-toolbar">
+            <div class="knowledge-mode-tabs" aria-label="Mode penjelajahan">
+              <button type="button" class="knowledge-mode is-active" data-mode="tree" aria-selected="true">
+                Peta gejala
+              </button>
+              <button type="button" class="knowledge-mode" data-mode="dictionary" aria-selected="false">
+                Kamus penyakit
+              </button>
+            </div>
+            <label class="knowledge-search">
+              <span class="sr-only">Cari penyakit atau gejala</span>
+              <input id="knowledge-search" type="search" placeholder="Cari penyakit atau gejala..." autocomplete="off">
+            </label>
+            <label class="knowledge-filter">
+              <span class="sr-only">Filter kategori</span>
+              <select id="knowledge-category">
+                <option value="">Semua kategori</option>
+              </select>
+            </label>
+            <label class="knowledge-sort">
+              <span class="sr-only">Urutan penyakit</span>
+              <select id="knowledge-sort">
+                <option value="alphabetical">Urutan alfabetis</option>
+                <option value="category">Urutan kategori</option>
+              </select>
+            </label>
+          </div>
+
+          <section class="frequent-knowledge" aria-labelledby="frequent-knowledge-title">
+            <div>
+              <strong id="frequent-knowledge-title">Gejala yang sering berkaitan</strong>
+              <p>Pilih satu gejala untuk melihat penyakit yang terhubung.</p>
+            </div>
+            <div id="frequent-knowledge-list" class="frequent-knowledge-list"></div>
+          </section>
+
+          <div class="knowledge-layout">
+            <div class="knowledge-browser" aria-live="polite">
+              <div id="knowledge-tree" class="knowledge-tree">
+                <div class="loading-card">
+                  <span class="loading-mark" aria-hidden="true"></span>
+                  <p>Memuat peta pengetahuan...</p>
+                </div>
+              </div>
+              <div id="knowledge-dictionary" class="knowledge-dictionary" hidden></div>
+            </div>
+            <article id="knowledge-detail" class="knowledge-detail" aria-live="polite">
+              <p class="knowledge-empty">Pilih penyakit atau gejala untuk membaca penjelasannya.</p>
+            </article>
+            <article id="knowledge-symptom-panel" class="knowledge-detail symptom-detail-panel" aria-live="polite" hidden>
+              <p class="knowledge-empty">Pilih gejala pada kartu penyakit untuk membaca penjelasannya.</p>
+            </article>
+          </div>
+        </section>
+      </main>
+
+      <footer class="site-footer">
+        <strong>Tanya Tropis</strong>
+        <p>
+          Informasi ini bersifat edukatif dan bukan diagnosis medis. Nama dan ringkasan konsultasi
+          disimpan secara lokal pada server setelah persetujuan.
+        </p>
+        <span>PROTOTIPE KBR</span>
+      </footer>
+    </div>
     <script src="/static/app.js" defer></script>
+    <script src="/static/knowledge.js" defer></script>
   </body>
 </html>

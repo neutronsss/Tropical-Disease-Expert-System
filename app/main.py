@@ -3,20 +3,25 @@ from __future__ import annotations
 import logging
 import os
 import uuid
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.case_store import CaseStoreError, ConsultationCaseStore
+from app.knowledge import knowledge_disease, knowledge_symptom, knowledge_tree
 from app.ontology import DEFAULT_ONTOLOGY_PATH, OntologyData, OntologyLoadError
 from app.schemas import (
     ConsultationRequest,
     ConsultationResponse,
     DiseaseDetails,
     HealthResponse,
+    KnowledgeDisease,
+    KnowledgeSymptomDetail,
+    KnowledgeTreeResponse,
     OntologyItem,
     QuestionsResponse,
 )
@@ -35,6 +40,17 @@ def create_app(
         description="Informasi awal berdasarkan relasi di dalam ontologi OWL/XML.",
         version="1.0.0",
     )
+
+    @app.middleware("http")
+    async def revalidate_frontend_assets(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     selected_path = ontology_path or os.environ.get(
         "ONTOLOGY_PATH", str(DEFAULT_ONTOLOGY_PATH)
     )
@@ -80,6 +96,27 @@ def create_app(
     @app.get("/api/symptoms", response_model=list[OntologyItem])
     def symptoms() -> list[dict[str, str]]:
         return build_questions(require_ontology())["symptoms"]
+
+    @app.get("/api/knowledge/tree", response_model=KnowledgeTreeResponse)
+    def knowledge() -> dict[str, object]:
+        return knowledge_tree(require_ontology())
+
+    @app.get("/api/knowledge/diseases/{disease_id}", response_model=KnowledgeDisease)
+    def knowledge_disease_detail(disease_id: str) -> dict[str, object]:
+        entry = knowledge_disease(require_ontology(), disease_id)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Penyakit tidak ditemukan.")
+        return entry
+
+    @app.get(
+        "/api/knowledge/symptoms/{symptom_id}",
+        response_model=KnowledgeSymptomDetail,
+    )
+    def knowledge_symptom_detail(symptom_id: str) -> dict[str, object]:
+        entry = knowledge_symptom(require_ontology(), symptom_id)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Gejala tidak ditemukan.")
+        return entry
 
     @app.post("/api/consultations", response_model=ConsultationResponse)
     def consultations(request: ConsultationRequest) -> dict[str, object]:

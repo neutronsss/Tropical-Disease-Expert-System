@@ -155,8 +155,8 @@ def consult(ontology: OntologyData, answers: ConsultationAnswers) -> dict[str, o
         "Tanda bahaya dipilih. Segera cari pertolongan medis."
         if emergency
         else (
-            "Kecocokan berikut hanya berdasarkan relasi yang tercatat dalam ontologi; "
-            "ini bukan diagnosis."
+            "Kemungkinan keterkaitan berikut hanya berdasarkan relasi yang tercatat "
+            "dalam ontologi; ini bukan diagnosis atau kepastian."
             if results
             else "Tidak ditemukan kecocokan gejala dalam ontologi. Konsultasikan kondisi "
             "Anda dengan tenaga kesehatan."

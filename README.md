@@ -15,6 +15,7 @@ app/
   case_store.py    # Penyimpanan kasus dan ekspor individu konsultasi ke OWL/XML
   schemas.py       # Validasi request dan response dengan Pydantic
   services.py      # Pertanyaan dan pencocokan berbasis relasi ontologi
+  knowledge.py     # Kamus penyakit dan pemetaan peta gejala
   static/          # HTML, CSS, JavaScript
 tests/
   test_app.py      # Pengujian unit dan endpoint
@@ -83,6 +84,18 @@ Pencocokan mengurutkan penyakit berdasarkan jumlah gejala terpilih yang tercatat
 
 Mengembalikan rincian satu penyakit yang ditemukan dalam ontologi. ID yang tidak ditemukan menghasilkan HTTP 404.
 
+### `GET /api/knowledge/tree`
+
+Mengembalikan peta penyakit beserta gejala terkait, nama Indonesia, nama lain, kategori, sumber, dan status validasi klinis.
+
+### `GET /api/knowledge/diseases/{id}`
+
+Mengembalikan detail kamus satu penyakit. ID yang tidak ditemukan menghasilkan HTTP 404.
+
+### `GET /api/knowledge/symptoms/{id}`
+
+Mengembalikan penjelasan gejala, status tanda bahaya, dan daftar penyakit yang terkait. ID yang tidak ditemukan menghasilkan HTTP 404.
+
 ## Pengujian
 
 ```powershell
@@ -96,6 +109,7 @@ Pengujian mencakup pemuatan dan ekstraksi ontologi, waktu mulai gejala, endpoint
 - Aplikasi memakai `Project_Advanced_SROIQ_2_2.xml` dalam format OWL/XML; berkas ini memiliki 11 individu pasien uji dan 4 aturan SWRL.
 - Ontologi memuat 21 penyakit, 61 manifestasi gejala, data `mulaiDirasakanHariKe`, 5 pilihan lingkungan, 2 musim, serta 11 relasi tanda bahaya.
 - Label antarmuka diturunkan dari ID individu ontologi dengan memisahkan huruf kapital; istilah penyakit tetap mengikuti ID sumber.
+- Kamus penyakit memakai nama Indonesia, nama lain, ringkasan, dan status validasi dari `Validasi_Klinis_Ontologi_NTD.xlsx` di folder `Projek`, sedangkan hubungan penyakit-gejala berasal dari ontologi. Deskripsi gejala yang belum tersedia sebagai anotasi ontologi dilengkapi secara ringkas dan tetap ditandai sebagai informasi edukatif.
 - Referensi ditampilkan hanya dari anotasi `sumberRujukan` yang ada pada ontologi. PDF di `REFERENSI` tidak diekstrak atau ditafsirkan aplikasi.
 - `inject_ontology.py` menggunakan `Project.owx` dan menulis `Project_Reified.owx`; `inject_annotations.py` membaca `Project_Reified.owx`. Nama-nama itu tidak cocok dengan berkas ontologi yang tersedia. Aplikasi ini tidak menjalankan skrip injeksi.
 - Hasil hanya menunjukkan kecocokan relasi dalam basis pengetahuan. Jika ada tanda bahaya, cari pertolongan medis segera; jangan menunggu atau mengandalkan hasil aplikasi.
