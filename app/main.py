@@ -149,11 +149,20 @@ def create_app(
             raise HTTPException(status_code=422, detail="ID musim tidak dikenal.")
 
         merged_onset_days = dict(request.symptom_onset_days)
+        extra_pellet_days: set[int] = set()
         for sym_id, week_range in request.symptom_duration_weeks.items():
-            if sym_id in merged_onset_days or sym_id not in data.symptoms:
+            if sym_id not in data.symptoms:
                 continue
-            mid_weeks = (week_range.min_weeks + week_range.max_weeks) / 2.0
-            merged_onset_days[sym_id] = max(1, round(mid_weeks * 7))
+            lo_w = min(week_range.min_weeks, week_range.max_weeks)
+            hi_w = max(week_range.min_weeks, week_range.max_weeks)
+            lo_day = 1 if lo_w == 0 else lo_w * 7
+            hi_day = 7 if hi_w == 0 else hi_w * 7
+            mid_day = max(1, (lo_day + hi_day) // 2)
+            extra_pellet_days.update({lo_day, mid_day, hi_day})
+            if lo_w == 0:
+                extra_pellet_days.add(3)
+            if sym_id not in merged_onset_days:
+                merged_onset_days[sym_id] = lo_day if lo_w == 0 else mid_day
 
         result = consult(
             data,
@@ -161,6 +170,7 @@ def create_app(
                 "symptoms": request.symptoms,
                 "danger_signs": request.danger_signs,
                 "symptom_onset_days": merged_onset_days,
+                "extra_pellet_days": sorted(extra_pellet_days),
                 "environment": request.environment,
                 "season": request.season,
                 "travel_history": request.travel_history,

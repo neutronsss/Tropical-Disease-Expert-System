@@ -11,6 +11,7 @@ class ConsultationAnswers(TypedDict):
     symptoms: list[str]
     danger_signs: list[str]
     symptom_onset_days: dict[str, int]
+    extra_pellet_days: list[int]
     environment: str | None
     season: str | None
     travel_history: str | None
@@ -90,12 +91,16 @@ def consult(ontology: OntologyData, answers: ConsultationAnswers) -> dict[str, o
     environment = answers["environment"]
     season = answers["season"]
 
+    combined_onset_for_pellet = dict(symptom_onset_days)
+    for idx, d in enumerate(answers.get("extra_pellet_days", [])):
+        combined_onset_for_pellet[f"__week_sample_{idx}"] = d
+
     pellet_result = run_pellet_consultation(
         ontology_path=ontology.path,
         known_diseases=set(ontology.diseases),
         symptoms=sorted(symptoms),
         danger_signs=sorted(danger_signs),
-        symptom_onset_days=symptom_onset_days,
+        symptom_onset_days=combined_onset_for_pellet,
         environment=environment,
         season=season,
     )
