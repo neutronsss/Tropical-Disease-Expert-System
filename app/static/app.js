@@ -6,14 +6,39 @@ const state = {
   step: 0,
   name: "",
   consent: false,
+  privacyChecks: [false, false, false],
   symptoms: new Set(),
   dangerSigns: new Set(),
   symptomOnsetDays: new Map(),
+  symptomDurationWeeks: new Map(),
   environment: "",
   season: "",
+  travelHistory: "",
   symptomSearch: "",
   submitting: false,
 };
+
+const travelHistoryOptions = [
+  { id: "TidakBepergianLuarDaerah", label: "Tidak ada riwayat bepergian ke luar daerah" },
+  { id: "PedesaanHutanPerkebunan", label: "Area pedesaan, hutan, atau perkebunan" },
+  { id: "SungaiRawaPerairanTawar", label: "Area sungai, rawa, atau perairan tawar" },
+  { id: "DaerahEndemisTropis", label: "Daerah endemis penyakit tropis / luar kota" },
+];
+
+const eulaItems = [
+  {
+    title: "Informasi awal, bukan diagnosis dokter",
+    desc: "Saya memahami hasil aplikasi ini hanya membantu skrining awal dan pertolongan pertama, bukan pengganti pemeriksaan dokter.",
+  },
+  {
+    title: "Persetujuan penyimpanan catatan lokal",
+    desc: "Saya menyetujui nama, keluhan, lingkungan, musim, dan riwayat perjalanan disimpan di server lokal untuk catatan pemeriksaan.",
+  },
+  {
+    title: "Kerahasiaan & penggunaan data",
+    desc: "Saya memahami data saya dijaga kerahasiaannya untuk keperluan skrining ini dan tidak dibagikan ke pihak luar.",
+  },
+];
 
 const draftKey = "tanya-tropis-consultation-draft-v1";
 let draftHasChanges = false;
@@ -488,40 +513,43 @@ function renderIdentityStep(container) {
   const hint = makeElement("p", "field-hint", "");
   hint.id = "identity-hint";
   const updateIdentityHint = () => {
+    state.consent = state.privacyChecks.every(Boolean);
     hint.textContent = state.name.trim() && state.consent
-      ? "Anda dapat menggunakan nama panggilan."
-      : "Isi nama dan setujui penyimpanan untuk melanjutkan.";
+      ? "Semua ketentuan kerahasiaan disetujui. Anda dapat melanjutkan."
+      : "Isi nama dan centang seluruh kotak persetujuan kerahasiaan untuk melanjutkan.";
   };
   updateIdentityHint();
 
-  const consentLabel = makeElement(
-    "label",
-    `choice consent-choice${state.consent ? " is-selected" : ""}`,
-  );
-  const consentInput = document.createElement("input");
-  consentInput.type = "checkbox";
-  consentInput.checked = state.consent;
-  const check = makeElement("span", "fake-check");
-  if (state.consent) check.append(makeIcon("check"));
-  const copy = makeElement("span", "choice-copy");
-  copy.append(
-    makeElement("strong", "", "Saya menyetujui penyimpanan catatan"),
-    makeElement(
-      "small",
-      "",
-      "Nama, gejala terpilih, lingkungan, musim, dan ringkasan hasil disimpan pada berkas lokal server.",
-    ),
-  );
-  consentInput.addEventListener("change", () => {
-    state.consent = consentInput.checked;
-    markDraftChanged();
-    consentLabel.classList.toggle("is-selected", state.consent);
-    check.replaceChildren();
-    if (state.consent) check.append(makeIcon("check"));
-    updateIdentityHint();
+  const eulaGroup = makeElement("div", "eula-checklist");
+  eulaGroup.append(makeElement("p", "field-label", "Persetujuan & Kerahasiaan Data (EULA)"));
+  eulaItems.forEach((itemCopy, idx) => {
+    const checked = Boolean(state.privacyChecks[idx]);
+    const consentLabel = makeElement(
+      "label",
+      `choice consent-choice${checked ? " is-selected" : ""}`,
+    );
+    const consentInput = document.createElement("input");
+    consentInput.type = "checkbox";
+    consentInput.checked = checked;
+    const check = makeElement("span", "fake-check");
+    if (checked) check.append(makeIcon("check"));
+    const copy = makeElement("span", "choice-copy");
+    copy.append(
+      makeElement("strong", "", itemCopy.title),
+      makeElement("small", "", itemCopy.desc),
+    );
+    consentInput.addEventListener("change", () => {
+      state.privacyChecks[idx] = consentInput.checked;
+      consentLabel.classList.toggle("is-selected", consentInput.checked);
+      check.replaceChildren();
+      if (consentInput.checked) check.append(makeIcon("check"));
+      updateIdentityHint();
+      markDraftChanged();
+    });
+    consentLabel.append(consentInput, check, copy);
+    eulaGroup.append(consentLabel);
   });
-  consentLabel.append(consentInput, check, copy);
-  container.append(label, inputWrap, hint, consentLabel);
+  container.append(label, inputWrap, hint, eulaGroup);
 }
 
 function makeCheckboxOption(option, selected, onChange, danger = false) {
@@ -563,24 +591,6 @@ function renderDangerStep(container) {
   toolbar.append(makeElement("span", "field-label", "Pilih semua yang sesuai"), count);
 
   const list = makeElement("div", "option-grid");
-  const alert = makeElement("div", "danger-alert");
-  alert.setAttribute("role", "alert");
-  const updateAlert = () => {
-    alert.replaceChildren();
-    alert.hidden = state.dangerSigns.size === 0;
-    if (!state.dangerSigns.size) return;
-    alert.append(makeElement("span", "", "!"));
-    const copy = makeElement("div");
-    copy.append(
-      makeElement("strong", "", "Jangan menunggu hasil aplikasi"),
-      makeElement(
-        "p",
-        "",
-        `Anda memilih ${state.dangerSigns.size} tanda bahaya. Segera hubungi tenaga kesehatan atau fasilitas kesehatan terdekat.`,
-      ),
-    );
-    alert.append(copy);
-  };
 
   for (const option of state.questions.danger_signs) {
     list.append(
@@ -589,13 +599,11 @@ function renderDangerStep(container) {
         else state.dangerSigns.delete(id);
         count.textContent = `${state.dangerSigns.size} dipilih`;
         markDraftChanged();
-        updateAlert();
       }, true),
     );
   }
 
-  updateAlert();
-  container.append(toolbar, list, alert);
+  container.append(toolbar, list);
   container.append(
     makeElement("p", "skip-note", "Tidak mengalami tanda bahaya? Anda dapat langsung melanjutkan."),
   );
@@ -685,25 +693,52 @@ function renderOnsetFields() {
   onsetList.replaceChildren();
   for (const symptom of state.questions.symptoms) {
     if (!state.symptoms.has(symptom.id)) continue;
-    const field = makeElement("div", "onset-field");
-    const label = makeElement("label", "", `${symptom.label} — mulai hari ke berapa?`);
-    const inputId = `onset-${symptom.id}`;
-    label.htmlFor = inputId;
-    const input = document.createElement("input");
-    input.id = inputId;
-    input.type = "number";
-    input.min = "1";
-    input.step = "1";
-    input.inputMode = "numeric";
-    input.placeholder = "Opsional";
-    input.value = state.symptomOnsetDays.get(symptom.id) || "";
-    input.setAttribute("aria-label", `${symptom.label}, hari mulai`);
-    input.addEventListener("input", () => {
-      if (!input.value) state.symptomOnsetDays.delete(symptom.id);
-      else state.symptomOnsetDays.set(symptom.id, input.value);
+    const current = state.symptomDurationWeeks.get(symptom.id) || { min: "", max: "" };
+    const field = makeElement("div", "onset-field onset-week-range");
+    const label = makeElement("label", "", `${symptom.label} — jangka waktu (minggu)`);
+
+    const rangeWrap = makeElement("div", "week-range-inputs");
+    const minInput = document.createElement("input");
+    minInput.type = "number";
+    minInput.min = "0";
+    minInput.step = "1";
+    minInput.inputMode = "numeric";
+    minInput.placeholder = "Min (minggu)";
+    minInput.value = current.min;
+    minInput.setAttribute("aria-label", `${symptom.label}, minimal minggu`);
+
+    const sep = makeElement("span", "week-range-sep", "s.d.");
+
+    const maxInput = document.createElement("input");
+    maxInput.type = "number";
+    maxInput.min = "0";
+    maxInput.step = "1";
+    maxInput.inputMode = "numeric";
+    maxInput.placeholder = "Max (minggu)";
+    maxInput.value = current.max;
+    maxInput.setAttribute("aria-label", `${symptom.label}, maksimal minggu`);
+
+    const syncRange = () => {
+      const minVal = minInput.value.trim();
+      const maxVal = maxInput.value.trim();
+      if (!minVal && !maxVal) {
+        state.symptomDurationWeeks.delete(symptom.id);
+        state.symptomOnsetDays.delete(symptom.id);
+      } else {
+        const minNum = Number(minVal || maxVal || 0);
+        const maxNum = Number(maxVal || minVal || 0);
+        const lo = Math.min(minNum, maxNum);
+        const hi = Math.max(minNum, maxNum);
+        state.symptomDurationWeeks.set(symptom.id, { min: minVal, max: maxVal });
+        state.symptomOnsetDays.set(symptom.id, String(Math.max(1, Math.round(((lo + hi) / 2) * 7))));
+      }
       markDraftChanged();
-    });
-    field.append(label, input);
+    };
+    minInput.addEventListener("input", syncRange);
+    maxInput.addEventListener("input", syncRange);
+
+    rangeWrap.append(minInput, sep, maxInput);
+    field.append(label, rangeWrap);
     onsetList.append(field);
   }
 }
@@ -784,14 +819,14 @@ function renderSymptomsStep(container) {
 
   if (state.questions.onset_timing_available) {
     const panel = makeElement("div", "timing-panel");
-    const title = makeElement("p", "timing-heading", "Kapan gejala mulai dirasakan?");
+    const title = makeElement("p", "timing-heading", "Berapa lama gejala dirasakan (dalam minggu)?");
     title.prepend(makeIcon("clock"));
     panel.append(
       title,
       makeElement(
         "p",
         "timing-explainer",
-        "Opsional. Isi hari mulai untuk gejala terpilih jika diketahui. Informasi ini ditampilkan sebagai konteks, bukan durasi total penyakit.",
+        "Opsional. Isi rentang minggu minimal dan maksimal keluhan dirasakan (isi 0 jika masih di bawah 1 minggu).",
       ),
     );
     if (state.symptoms.size === 0) {
@@ -859,6 +894,15 @@ function renderExposureStep(container) {
         markDraftChanged();
       },
     ),
+    makeSelectField(
+      "Riwayat bepergian (beberapa minggu terakhir)",
+      travelHistoryOptions,
+      state.travelHistory,
+      (value) => {
+        state.travelHistory = value;
+        markDraftChanged();
+      },
+    ),
   );
   const explainer = makeElement("div", "context-explainer");
   explainer.append(makeElement("span", "", "↗"));
@@ -868,13 +912,14 @@ function renderExposureStep(container) {
     makeElement(
       "p",
       "",
-      "Sebagian penyakit memiliki keterkaitan dengan lingkungan atau musim. Pilihan ini hanya menjadi pemecah urutan jika jumlah gejala cocok sama; bukan penentu diagnosis.",
+      "Sebagian penyakit memiliki keterkaitan dengan lingkungan, musim, atau riwayat perjalanan ke area berisiko.",
     ),
   );
   explainer.append(copy);
   const skip = makeButton("button secondary skip-context", "Lewati bagian ini", "right", () => {
     state.environment = "";
     state.season = "";
+    state.travelHistory = "";
     markDraftChanged();
     state.step += 1;
     render();
@@ -924,6 +969,12 @@ function renderReviewStep(container) {
   const symptomLabels = state.questions.symptoms
     .filter((symptom) => state.symptoms.has(symptom.id))
     .map((symptom) => {
+      const weekRange = state.symptomDurationWeeks.get(symptom.id);
+      if (weekRange && (weekRange.min || weekRange.max)) {
+        const lo = weekRange.min || weekRange.max;
+        const hi = weekRange.max || weekRange.min;
+        return `${symptom.label} (${lo}–${hi} minggu)`;
+      }
       const onsetDay = state.symptomOnsetDays.get(symptom.id);
       return onsetDay ? `${symptom.label} (hari ke-${onsetDay})` : symptom.label;
     });
@@ -931,7 +982,8 @@ function renderReviewStep(container) {
     (item) => item.id === state.environment,
   )?.label;
   const seasonLabel = state.questions.seasons.find((item) => item.id === state.season)?.label;
-  const exposure = [environmentLabel, seasonLabel].filter(Boolean).join(" · ");
+  const travelLabel = travelHistoryOptions.find((item) => item.id === state.travelHistory)?.label;
+  const exposure = [environmentLabel, seasonLabel, travelLabel].filter(Boolean).join(" · ");
 
   list.append(
     reviewItem("user", "Nama pengguna", state.name.trim() || "Belum diisi", "", 0),
@@ -1037,8 +1089,16 @@ async function submitConsultation() {
         symptom_onset_days: Object.fromEntries(
           [...state.symptomOnsetDays.entries()].map(([id, value]) => [id, Number(value)]),
         ),
+        symptom_duration_weeks: Object.fromEntries(
+          [...state.symptomDurationWeeks.entries()].map(([id, range]) => {
+            const minW = Number(range.min || range.max || 0);
+            const maxW = Number(range.max || range.min || 0);
+            return [id, { min_weeks: Math.min(minW, maxW), max_weeks: Math.max(minW, maxW) }];
+          }),
+        ),
         environment: state.environment || null,
         season: state.season || null,
+        travel_history: state.travelHistory || null,
       }),
     });
     const data = await response.json();
@@ -1095,11 +1155,16 @@ function renderDiseaseMatch(result, index) {
   );
   const rank = makeElement("span", "match-rank", String(index + 1).padStart(2, "0"));
   const body = makeElement("div", "match-body");
+  const labelText = result.pellet_inferred
+    ? "Kesesuaian gejala dan waktu terkuat"
+    : index === 0
+      ? "Kemungkinan keterkaitan teratas"
+      : "Kandidat tambahan";
   body.append(
     makeElement(
       "span",
       "match-label",
-      index === 0 ? "Kemungkinan keterkaitan teratas" : "Kemungkinan keterkaitan",
+      labelText,
     ),
     makeElement("h3", "", result.label),
     makeElement(
@@ -1193,7 +1258,10 @@ function renderResults(data) {
 
   const method = makeElement("p", "method-note");
   method.append(makeElement("span", "", "✳"));
-  method.append(makeElement("span", "", data.matching_method));
+  const riskInfo = Array.isArray(data.risk_status) && data.risk_status.length
+    ? ` Status risiko lingkungan: ${data.risk_status.join(", ")}.`
+    : "";
+  method.append(makeElement("span", "", `${data.matching_method}${riskInfo}`));
   matches.append(method);
 
   if (!data.results.length) {
@@ -1263,8 +1331,14 @@ function restartConsultation() {
   state.step = 0;
   state.name = "";
   state.consent = false;
+  state.privacyChecks = [false, false, false];
   state.symptoms.clear();
   state.dangerSigns.clear();
+  state.symptomOnsetDays.clear();
+  state.symptomDurationWeeks.clear();
+  state.environment = "";
+  state.season = "";
+  state.travelHistory = "";
   state.symptomOnsetDays.clear();
   state.environment = "";
   state.season = "";

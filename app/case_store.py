@@ -31,6 +31,7 @@ class ConsultationCaseStore:
         suspected_diseases: Sequence[str],
         environment: str | None,
         season: str | None,
+        travel_history: str | None = None,
     ) -> None:
         self.database_path.parent.mkdir(parents=True, exist_ok=True)
         connection: sqlite3.Connection | None = None

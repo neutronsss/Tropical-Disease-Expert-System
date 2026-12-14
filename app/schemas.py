@@ -19,6 +19,11 @@ class QuestionsResponse(BaseModel):
     onset_timing_available: bool
 
 
+class WeekRange(BaseModel):
+    min_weeks: Annotated[int, Field(ge=0, le=520)]
+    max_weeks: Annotated[int, Field(ge=0, le=520)]
+
+
 class ConsultationRequest(BaseModel):
     name: Annotated[str, Field(min_length=1, max_length=100)]
     consent: bool
@@ -31,8 +36,12 @@ class ConsultationRequest(BaseModel):
     symptom_onset_days: dict[
         Annotated[str, Field(max_length=100)], Annotated[int, Field(ge=1)]
     ] = Field(default_factory=dict, max_length=50)
+    symptom_duration_weeks: dict[
+        Annotated[str, Field(max_length=100)], WeekRange
+    ] = Field(default_factory=dict, max_length=50)
     environment: Annotated[str, Field(max_length=100)] | None = None
     season: Annotated[str, Field(max_length=100)] | None = None
+    travel_history: Annotated[str, Field(max_length=120)] | None = None
 
 
 class SymptomEvidence(OntologyItem):
@@ -58,6 +67,7 @@ class DiseaseMatch(DiseaseDetails):
     matched_symptoms: list[SymptomEvidence]
     environment_match: bool | None
     season_match: bool | None
+    pellet_inferred: bool = False
 
 
 class ConsultationResponse(BaseModel):
@@ -66,6 +76,9 @@ class ConsultationResponse(BaseModel):
     selected_danger_signs: list[OntologyItem]
     message: str
     matching_method: str
+    reasoner_engine: str = "Python Fallback"
+    risk_status: list[str] = Field(default_factory=list)
+    inferred_classes: list[str] = Field(default_factory=list)
     results: list[DiseaseMatch]
 
 

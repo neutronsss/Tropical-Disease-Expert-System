@@ -24,8 +24,56 @@ def _local_id(element: ET.Element) -> str:
     return iri.rsplit("/", 1)[-1]
 
 
+LABEL_OVERRIDES: dict[str, str] = {
+    "SegeraMencariPertolonganPro": "Segera Cari Pertolongan Medis Profesional",
+    "KejangBerulangNeurosistiserkosis": "Kejang Berulang",
+    "NeuritisAkutReaksiKusta": "Nyeri Hebat pada Saraf Lengan/Kaki atau Bercak Kulit Mendadak Bengkak Merah",
+    "DeformitasSarafLagoftalmosClawHand": "Kelumpuhan Saraf Wajah (Sulit Memejamkan Mata) atau Jari Menekuk Kaku",
+    "DemamTurunDisertaiMuntahPerdarahan": "Demam Turun Disertai Muntah Terus atau Perdarahan",
+    "GagalJantungAritmia": "Dada Terasa Berdebar-debar, Sesak Napas Berat, atau Nyeri Dada",
+    "IkterusObstruktifSepsisHemoptisis": "Kulit/Mata Kuning Disertai Infeksi Berat atau Batuk Darah",
+    "KeterlibatanTulangInfeksiSekunder": "Luka Dalam Menembus Tulang atau Bernanah Parah",
+    "MeningoensefalitisImunokompromais": "Sakit Kepala Hebat, Leher Kaku, atau Penurunan Kesadaran",
+    "MiokarditisAkutSinkop": "Pingsan Mendadak atau Nyeri Dada Berat",
+    "NekrosisWajahCepat": "Pembusukan / Jaringan Mati di Wajah atau Mulut yang Cepat Meluas",
+    "PansitopeniaAnemiaBeratPerdarahan": "Pucat Berat dan Sangat Lemas Disertai Memar atau Perdarahan",
+    "PenurunanKesadaranKoma": "Penurunan Kesadaran atau Tidak Sadarkan Diri (Koma)",
+    "PerburukanGejalaUmumDemam": "Demam Memburuk Cepat Disertai Kondisi Tubuh Melemah Drastis",
+    "PerdarahanTidakBerhentiSesak": "Perdarahan Tidak Berhenti atau Sesak Napas Berat",
+    "PtosisKelumpuhanMenurunHipotensi": "Kelopak Mata Terkulai Lemas, Tubuh Lumpuh, atau Pusing Seperti Mau Pingsan",
+    "RupturKistaAnafilaksis": "Reaksi Alergi Berat Mendadak (Sesak, Bengkak, Syok)",
+    "SumbatanUsusIleus": "Perut Kembung Keras, Tidak Bisa BAB/Buang Angin, Disertai Muntah",
+    "TrikiasisNyeriMataFotofobiaVisusTurun": "Bulu Mata Menusuk Bola Mata, Nyeri Hebat, Silau, atau Penglihatan Kabur",
+    "NyeriPerutHebatDanMuntahTerus": "Nyeri Perut Hebat Disertai Muntah Terus-Menerus",
+    "KulitDinginLembabSyok": "Tangan atau Kaki Terasa Dingin, Lembap, dan Lemas Mendadak",
+    "HalusinasiDanGelisahBerat": "Halusinasi, Bingung Berat, atau Gelisah Tak Terkendali",
+    "PerutMembesarPucatBerat": "Perut Membesar Disertai Badan Sangat Pucat dan Demam Lama",
+    "KebutaanAtauPenurunanPenglihatanMendadak": "Penurunan Penglihatan Cepat atau Ancaman Kebutaan",
+    "InfeksiLukaMeluasDemamMenggigil": "Luka Bernanah Meluas Cepat Disertai Demam Menggigil",
+    "SesakNapasBeratTibaTiba": "Sesak Napas Berat Secara Tiba-Tiba",
+    "Aerofobia": "Sensitif atau Sesak Saat Kena Tiupan Angin",
+    "Hidrofobia": "Takut Air atau Sulit Menelan Air",
+    "Hipersalivasi": "Air Liur Berlebihan / Terus Menetes",
+    "BintikMerahPtekie": "Bintik Merah Kecil di Kulit",
+    "BenjolanPapilomaKulit": "Benjolan Menyerupai Kutil di Kulit",
+    "SakitKuningKolangitis": "Sakit Kuning (Kulit dan Mata Menguning)",
+    "LemasPucatAnemia": "Lemas dan Tampak Pucat",
+    "KelumpuhanOtotPernapasan": "Sesak Napas",
+    "PembesaranHatiLimpa": "Nyeri Ulu Hati",
+    "PembengkakanKelenjar": "Benjolan",
+    "NyeriPerut": "Nyeri Perut (Ulu Hati, Perut Kanan Atas, atau Perut Bawah)",
+}
+
+
 def display_label(identifier: str) -> str:
-    return re.sub(r"(?<!^)(?=[A-Z])", " ", identifier.replace("_", " "))
+    if identifier in LABEL_OVERRIDES:
+        return LABEL_OVERRIDES[identifier]
+    text = identifier.replace("_", " ")
+    text = re.sub(r"(?<=[a-z0-9])(?=[A-Z])", " ", text)
+    text = re.sub(r"(?<=[A-Z])(?=[A-Z][a-z])", " ", text)
+    text = re.sub(r"(?<=[A-Za-z])(?=[0-9])", " ", text)
+    text = re.sub(r"(?<=[0-9])(?=[A-Z][a-z])", " ", text)
+    return " ".join(text.split())
 
 
 class OntologyData:

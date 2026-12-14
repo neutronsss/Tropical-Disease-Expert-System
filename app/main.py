@@ -148,14 +148,22 @@ def create_app(
         if request.season is not None and request.season not in data.seasons:
             raise HTTPException(status_code=422, detail="ID musim tidak dikenal.")
 
+        merged_onset_days = dict(request.symptom_onset_days)
+        for sym_id, week_range in request.symptom_duration_weeks.items():
+            if sym_id in merged_onset_days or sym_id not in data.symptoms:
+                continue
+            mid_weeks = (week_range.min_weeks + week_range.max_weeks) / 2.0
+            merged_onset_days[sym_id] = max(1, round(mid_weeks * 7))
+
         result = consult(
             data,
             {
                 "symptoms": request.symptoms,
                 "danger_signs": request.danger_signs,
-                "symptom_onset_days": request.symptom_onset_days,
+                "symptom_onset_days": merged_onset_days,
                 "environment": request.environment,
                 "season": request.season,
+                "travel_history": request.travel_history,
             },
         )
         case_id = "KasusPengguna_" + uuid.uuid4().hex
@@ -167,6 +175,7 @@ def create_app(
                 [str(match["id"]) for match in result["results"]],
                 request.environment,
                 request.season,
+                request.travel_history,
             )
         except CaseStoreError as exc:
             logger.exception("Kasus konsultasi tidak dapat disimpan.")

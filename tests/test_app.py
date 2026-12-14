@@ -82,7 +82,7 @@ class ApiTests(unittest.TestCase):
             ),
             2,
         )
-        self.assertIn("tidak memengaruhi urutan", response.json()["matching_method"])
+        self.assertIn("kecocokan gejala", response.json()["matching_method"])
 
     def test_danger_sign_triggers_urgent_message_without_symptoms(self) -> None:
         response = self.client.post(
@@ -195,9 +195,18 @@ class ApiTests(unittest.TestCase):
                 for assertion in object_assertions
             )
         )
+        source_root = ET.parse(DEFAULT_ONTOLOGY_PATH).getroot()
         self.assertEqual(
             root.attrib["ontologyIRI"],
-            ET.parse(DEFAULT_ONTOLOGY_PATH).getroot().attrib["ontologyIRI"],
+            source_root.attrib["ontologyIRI"],
+        )
+        expected_cases = (
+            sum(
+                1
+                for assertion in source_root.findall("owl:ClassAssertion", NS)
+                if list(assertion)[0].attrib["IRI"].endswith("#KasusPasien")
+            )
+            + 1
         )
         self.assertEqual(
             sum(
@@ -205,7 +214,7 @@ class ApiTests(unittest.TestCase):
                 for assertion in root.findall("owl:ClassAssertion", NS)
                 if list(assertion)[0].attrib["IRI"].endswith("#KasusPasien")
             ),
-            12,
+            expected_cases,
         )
         self.assertEqual(len(root.findall("owl:DLSafeRule", NS)), 4)
 
