@@ -2,7 +2,9 @@ from __future__ import annotations
 
 from typing import TypedDict
 
+from app.knowledge import DISEASE_DICTIONARY
 from app.ontology import OntologyData, display_label
+from app.reasoner import run_pellet_consultation
 
 
 class ConsultationAnswers(TypedDict):
@@ -11,6 +13,7 @@ class ConsultationAnswers(TypedDict):
     symptom_onset_days: dict[str, int]
     environment: str | None
     season: str | None
+    travel_history: str | None
 
 
 def item(identifier: str) -> dict[str, str]:
@@ -30,6 +33,13 @@ def build_questions(ontology: OntologyData) -> dict[str, object]:
     }
 
 
+def _disease_label(disease: str) -> str:
+    entry = DISEASE_DICTIONARY.get(disease)
+    if entry and entry.get("indonesian_name"):
+        return str(entry["indonesian_name"])
+    return display_label(disease)
+
+
 def disease_details(ontology: OntologyData, disease: str) -> dict[str, object]:
     symptom_evidence = [
         {
@@ -40,7 +50,7 @@ def disease_details(ontology: OntologyData, disease: str) -> dict[str, object]:
     ]
     return {
         "id": disease,
-        "label": display_label(disease),
+        "label": _disease_label(disease),
         "symptoms": symptom_evidence,
         "environments": [
             item(value)
@@ -80,8 +90,19 @@ def consult(ontology: OntologyData, answers: ConsultationAnswers) -> dict[str, o
     environment = answers["environment"]
     season = answers["season"]
 
-    emergency = bool(danger_signs)
-    if not symptoms:
+    pellet_result = run_pellet_consultation(
+        ontology_path=ontology.path,
+        known_diseases=set(ontology.diseases),
+        symptoms=sorted(symptoms),
+        danger_signs=sorted(danger_signs),
+        symptom_onset_days=symptom_onset_days,
+        environment=environment,
+        season=season,
+    )
+    inferred_disease_set = set(pellet_result.inferred_diseases)
+    emergency = bool(danger_signs) or pellet_result.emergency_triaged
+
+    if not symptoms and not inferred_disease_set:
         message = (
             "Tanda bahaya dipilih. Segera cari pertolongan medis."
             if emergency
@@ -93,10 +114,12 @@ def consult(ontology: OntologyData, answers: ConsultationAnswers) -> dict[str, o
             "selected_danger_signs": [item(value) for value in sorted(danger_signs)],
             "message": message,
             "matching_method": (
-                "Hasil diurutkan berdasarkan jumlah gejala terpilih yang tercatat untuk "
-                "penyakit; faktor paparan hanya membantu mengurutkan jika cocok. "
-                "Hari mulai gejala yang diisi hanya ditampilkan sebagai konteks."
+                "Hasil diurutkan berdasarkan kecocokan gejala, waktu kemunculan keluhan, "
+                "serta kondisi lingkungan dan musim."
             ),
+            "reasoner_engine": pellet_result.engine,
+            "risk_status": pellet_result.risk_status,
+            "inferred_classes": pellet_result.inferred_classes,
             "results": [],
         }
 
@@ -104,7 +127,8 @@ def consult(ontology: OntologyData, answers: ConsultationAnswers) -> dict[str, o
     for disease in ontology.diseases:
         disease_symptoms = ontology.symptoms_by_disease.get(disease, {})
         matched_symptoms = symptoms.intersection(disease_symptoms)
-        if not matched_symptoms:
+        is_pellet_inferred = disease in inferred_disease_set
+        if not matched_symptoms and not is_pellet_inferred:
             continue
 
         details = disease_details(ontology, disease)
@@ -140,11 +164,13 @@ def consult(ontology: OntologyData, answers: ConsultationAnswers) -> dict[str, o
                 ],
                 "environment_match": matching_environment if environment else None,
                 "season_match": matching_season if season else None,
+                "pellet_inferred": is_pellet_inferred,
             }
         )
 
     results.sort(
         key=lambda result: (
+            -int(bool(result["pellet_inferred"])),
             -int(result["matched_symptom_count"]),
             -int(result["environment_match"] is True),
             -int(result["season_match"] is True),
@@ -155,22 +181,24 @@ def consult(ontology: OntologyData, answers: ConsultationAnswers) -> dict[str, o
         "Tanda bahaya dipilih. Segera cari pertolongan medis."
         if emergency
         else (
-            "Kecocokan berikut hanya berdasarkan relasi yang tercatat dalam ontologi; "
-            "ini bukan diagnosis."
+            "Kemungkinan keterkaitan berikut hanya berdasarkan relasi yang tercatat "
+            "dalam ontologi; ini bukan diagnosis atau kepastian."
             if results
             else "Tidak ditemukan kecocokan gejala dalam ontologi. Konsultasikan kondisi "
             "Anda dengan tenaga kesehatan."
         )
     )
+    matching_method = (
+        "Hasil diurutkan berdasarkan kecocokan gejala, waktu kemunculan keluhan, "
+        "serta kondisi lingkungan dan musim."
+    )
     return {
         "emergency": emergency,
         "selected_danger_signs": [item(value) for value in sorted(danger_signs)],
         "message": message,
-        "matching_method": (
-            "Diurutkan dari jumlah gejala terpilih yang tercatat per penyakit; "
-            "jika jumlah sama, kecocokan lingkungan lalu musim menjadi pemecah seri. "
-            "Hari mulai gejala yang diisi hanya ditampilkan sebagai konteks dan tidak "
-            "memengaruhi urutan. Tidak ada probabilitas atau skor akurasi medis."
-        ),
+        "matching_method": matching_method,
+        "reasoner_engine": pellet_result.engine,
+        "risk_status": pellet_result.risk_status,
+        "inferred_classes": pellet_result.inferred_classes,
         "results": results,
     }

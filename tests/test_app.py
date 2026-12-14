@@ -82,7 +82,7 @@ class ApiTests(unittest.TestCase):
             ),
             2,
         )
-        self.assertIn("tidak memengaruhi urutan", response.json()["matching_method"])
+        self.assertIn("kecocokan gejala", response.json()["matching_method"])
 
     def test_danger_sign_triggers_urgent_message_without_symptoms(self) -> None:
         response = self.client.post(
@@ -195,9 +195,18 @@ class ApiTests(unittest.TestCase):
                 for assertion in object_assertions
             )
         )
+        source_root = ET.parse(DEFAULT_ONTOLOGY_PATH).getroot()
         self.assertEqual(
             root.attrib["ontologyIRI"],
-            ET.parse(DEFAULT_ONTOLOGY_PATH).getroot().attrib["ontologyIRI"],
+            source_root.attrib["ontologyIRI"],
+        )
+        expected_cases = (
+            sum(
+                1
+                for assertion in source_root.findall("owl:ClassAssertion", NS)
+                if list(assertion)[0].attrib["IRI"].endswith("#KasusPasien")
+            )
+            + 1
         )
         self.assertEqual(
             sum(
@@ -205,7 +214,7 @@ class ApiTests(unittest.TestCase):
                 for assertion in root.findall("owl:ClassAssertion", NS)
                 if list(assertion)[0].attrib["IRI"].endswith("#KasusPasien")
             ),
-            12,
+            expected_cases,
         )
         self.assertEqual(len(root.findall("owl:DLSafeRule", NS)), 4)
 
@@ -226,6 +235,38 @@ class ApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 404)
 
+    def test_knowledge_tree_and_dictionary_details_are_available(self) -> None:
+        tree = self.client.get("/api/knowledge/tree")
+
+        self.assertEqual(tree.status_code, 200)
+        payload = tree.json()
+        self.assertEqual(len(payload["diseases"]), 21)
+        dengue = next(item for item in payload["diseases"] if item["id"] == "Dengue")
+        self.assertEqual(dengue["label"], "Demam Berdarah")
+        self.assertIn("DBD", dengue["aliases"])
+        self.assertIn("DemamTinggi", [item["id"] for item in dengue["symptoms"]])
+
+        detail = self.client.get("/api/knowledge/diseases/Dengue")
+        self.assertEqual(detail.status_code, 200)
+        self.assertEqual(detail.json()["source"], dengue["source"])
+
+        symptom = self.client.get("/api/knowledge/symptoms/DemamTinggi")
+        self.assertEqual(symptom.status_code, 200)
+        self.assertTrue(symptom.json()["description"])
+        self.assertIn(
+            "Demam Berdarah",
+            [item["label"] for item in symptom.json()["related_diseases"]],
+        )
+
+        self.assertEqual(
+            self.client.get("/api/knowledge/diseases/PenyakitRekaan").status_code,
+            404,
+        )
+        self.assertEqual(
+            self.client.get("/api/knowledge/symptoms/GejalaRekaan").status_code,
+            404,
+        )
+
     def test_invalid_ontology_reports_degraded_health_and_service_unavailable(self) -> None:
         with self.assertLogs("app.main", level="ERROR"):
             client = TestClient(create_app("ontologi-tidak-ada.owx"))
@@ -238,10 +279,27 @@ class ApiTests(unittest.TestCase):
 
         self.assertEqual(response.status_code, 200)
         self.assertIn("Tanya Tropis", response.text)
+        self.assertEqual(response.headers["cache-control"], "no-cache")
+        stylesheet = self.client.get("/static/styles.css")
+        self.assertEqual(stylesheet.status_code, 200)
+        self.assertEqual(stylesheet.headers["cache-control"], "no-cache")
         script = self.client.get("/static/app.js")
         self.assertEqual(script.status_code, 200)
+        self.assertEqual(script.headers["cache-control"], "no-cache")
         self.assertIn("patient-name", script.text)
         self.assertIn("consent", script.text)
+        self.assertIn("tanya-tropis-consultation-draft-v1", script.text)
+        self.assertIn("Kemungkinan keterkaitan", script.text)
+        knowledge_script = self.client.get("/static/knowledge.js")
+        self.assertEqual(knowledge_script.status_code, 200)
+        self.assertIn("knowledge-tree", knowledge_script.text)
+        self.assertIn("tree-symptom-node", knowledge_script.text)
+        self.assertIn("Gunakan gejala ini dalam konsultasi", knowledge_script.text)
+        self.assertIn("appendInteractiveSymptomSection", knowledge_script.text)
+        self.assertIn("knowledge-symptom-panel", self.client.get("/").text)
+        self.assertIn("clearDiseaseSelection", knowledge_script.text)
+        self.assertIn("clearSymptomSelection", knowledge_script.text)
+        self.assertIn("detail-close-button", knowledge_script.text)
 
 
 if __name__ == "__main__":

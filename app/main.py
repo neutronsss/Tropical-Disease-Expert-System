@@ -3,20 +3,25 @@ from __future__ import annotations
 import logging
 import os
 import uuid
+from collections.abc import Awaitable, Callable
 from pathlib import Path
 from typing import Any
 
-from fastapi import FastAPI, HTTPException
-from fastapi.responses import FileResponse
+from fastapi import FastAPI, HTTPException, Request
+from fastapi.responses import FileResponse, Response
 from fastapi.staticfiles import StaticFiles
 
 from app.case_store import CaseStoreError, ConsultationCaseStore
+from app.knowledge import knowledge_disease, knowledge_symptom, knowledge_tree
 from app.ontology import DEFAULT_ONTOLOGY_PATH, OntologyData, OntologyLoadError
 from app.schemas import (
     ConsultationRequest,
     ConsultationResponse,
     DiseaseDetails,
     HealthResponse,
+    KnowledgeDisease,
+    KnowledgeSymptomDetail,
+    KnowledgeTreeResponse,
     OntologyItem,
     QuestionsResponse,
 )
@@ -35,6 +40,17 @@ def create_app(
         description="Informasi awal berdasarkan relasi di dalam ontologi OWL/XML.",
         version="1.0.0",
     )
+
+    @app.middleware("http")
+    async def revalidate_frontend_assets(
+        request: Request,
+        call_next: Callable[[Request], Awaitable[Response]],
+    ) -> Response:
+        response = await call_next(request)
+        if request.url.path == "/" or request.url.path.startswith("/static/"):
+            response.headers["Cache-Control"] = "no-cache"
+        return response
+
     selected_path = ontology_path or os.environ.get(
         "ONTOLOGY_PATH", str(DEFAULT_ONTOLOGY_PATH)
     )
@@ -81,6 +97,27 @@ def create_app(
     def symptoms() -> list[dict[str, str]]:
         return build_questions(require_ontology())["symptoms"]
 
+    @app.get("/api/knowledge/tree", response_model=KnowledgeTreeResponse)
+    def knowledge() -> dict[str, object]:
+        return knowledge_tree(require_ontology())
+
+    @app.get("/api/knowledge/diseases/{disease_id}", response_model=KnowledgeDisease)
+    def knowledge_disease_detail(disease_id: str) -> dict[str, object]:
+        entry = knowledge_disease(require_ontology(), disease_id)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Penyakit tidak ditemukan.")
+        return entry
+
+    @app.get(
+        "/api/knowledge/symptoms/{symptom_id}",
+        response_model=KnowledgeSymptomDetail,
+    )
+    def knowledge_symptom_detail(symptom_id: str) -> dict[str, object]:
+        entry = knowledge_symptom(require_ontology(), symptom_id)
+        if entry is None:
+            raise HTTPException(status_code=404, detail="Gejala tidak ditemukan.")
+        return entry
+
     @app.post("/api/consultations", response_model=ConsultationResponse)
     def consultations(request: ConsultationRequest) -> dict[str, object]:
         data = require_ontology()
@@ -111,14 +148,22 @@ def create_app(
         if request.season is not None and request.season not in data.seasons:
             raise HTTPException(status_code=422, detail="ID musim tidak dikenal.")
 
+        merged_onset_days = dict(request.symptom_onset_days)
+        for sym_id, week_range in request.symptom_duration_weeks.items():
+            if sym_id in merged_onset_days or sym_id not in data.symptoms:
+                continue
+            mid_weeks = (week_range.min_weeks + week_range.max_weeks) / 2.0
+            merged_onset_days[sym_id] = max(1, round(mid_weeks * 7))
+
         result = consult(
             data,
             {
                 "symptoms": request.symptoms,
                 "danger_signs": request.danger_signs,
-                "symptom_onset_days": request.symptom_onset_days,
+                "symptom_onset_days": merged_onset_days,
                 "environment": request.environment,
                 "season": request.season,
+                "travel_history": request.travel_history,
             },
         )
         case_id = "KasusPengguna_" + uuid.uuid4().hex
@@ -130,6 +175,7 @@ def create_app(
                 [str(match["id"]) for match in result["results"]],
                 request.environment,
                 request.season,
+                request.travel_history,
             )
         except CaseStoreError as exc:
             logger.exception("Kasus konsultasi tidak dapat disimpan.")
